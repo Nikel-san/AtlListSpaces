@@ -218,14 +218,16 @@ def get_space_owner(base_url: str, space_key: str, auth: HTTPBasicAuth) -> str:
     """
     try:
         # Try v2 API first for space details with authorId
-        v2_base = base_url.replace("/rest/api", "/api/v2")
-        url = f"{v2_base}/spaces/{space_key}"
-        response = requests.get(url, auth=auth, timeout=10)
+        # Note: v2 API /spaces/{id} requires numeric space ID, so use query param filter instead
+        site_url = base_url.replace("/wiki/rest/api", "")
+        v2_url = f"{site_url}/wiki/api/v2/spaces?keys={space_key}"
+        response = requests.get(v2_url, auth=auth, timeout=10)
         if response.status_code == 200:
             data = response.json()
-            if "authorId" in data:
-                # Fetch user details from authorId
-                user_url = f"{base_url}/../3/user?accountId={data['authorId']}"
+            results = data.get("results", [])
+            if results and "authorId" in results[0]:
+                # Fetch user details from authorId using correct API endpoint
+                user_url = f"{site_url}/rest/api/3/user?accountId={results[0]['authorId']}"
                 user_response = requests.get(user_url, auth=auth, timeout=10)
                 if user_response.status_code == 200:
                     return user_response.json().get("displayName", "Unknown")
@@ -234,13 +236,13 @@ def get_space_owner(base_url: str, space_key: str, auth: HTTPBasicAuth) -> str:
     
     # Fallback: fetch space homepage and get its creator
     try:
-        url = f"{base_url}/content?spaceKey={space_key}&type=page&limit=1&expand=history.createdBy"
+        url = f"{base_url}/space/{space_key}?expand=homepage.history.createdBy"
         response = requests.get(url, auth=auth, timeout=10)
         if response.status_code == 200:
             data = response.json()
-            results = data.get("results", [])
-            if results and "history" in results[0]:
-                created_by = results[0]["history"].get("createdBy", {})
+            homepage = data.get("homepage", {})
+            if "history" in homepage:
+                created_by = homepage["history"].get("createdBy", {})
                 return created_by.get("displayName", "Unknown")
     except requests.exceptions.RequestException:
         pass
@@ -309,7 +311,9 @@ def fetch_confluence_spaces(site_url: str, email: str, token: str) -> List[Dict[
 
 def get_space_last_update(base_url: str, space_key: str, auth: HTTPBasicAuth) -> str:
     """
-    Get the last update date for a Confluence space by fetching latest content (pages and blog posts).
+    Get the last update date for a Confluence space by querying latest content via CQL.
+    
+    Uses CQL search to query both pages and blog posts in a single request, ordered by lastModified DESC.
     
     Args:
         base_url: Confluence API base URL
@@ -319,11 +323,11 @@ def get_space_last_update(base_url: str, space_key: str, auth: HTTPBasicAuth) ->
     Returns:
         Last update date string (ISO format) or empty string
     """
-    latest_date = ""
-    
     try:
-        # Query pages with sorting by date descending
-        url = f"{base_url}/content?spaceKey={space_key}&limit=1&expand=version&type=page&orderby=modified%20desc"
+        # Use CQL search to query both pages and blog posts in a single query
+        # CQL is more reliable for ordering than the orderby parameter on content endpoint
+        cql = f'space="{space_key}" AND type in (page,blogpost) ORDER BY lastModified DESC'
+        url = f"{base_url}/content/search?cql={cql}&limit=1&expand=version"
         response = requests.get(url, auth=auth, timeout=10)
         response.raise_for_status()
         data = response.json()
@@ -331,28 +335,11 @@ def get_space_last_update(base_url: str, space_key: str, auth: HTTPBasicAuth) ->
         results = data.get("results", [])
         if results:
             version = results[0].get("version", {})
-            latest_date = version.get("when", "")
+            return version.get("when", "")
     except requests.exceptions.RequestException:
         pass
     
-    try:
-        # Also query blog posts with sorting by date descending
-        url = f"{base_url}/content?spaceKey={space_key}&limit=1&expand=version&type=blogpost&orderby=modified%20desc"
-        response = requests.get(url, auth=auth, timeout=10)
-        response.raise_for_status()
-        data = response.json()
-        
-        results = data.get("results", [])
-        if results:
-            version = results[0].get("version", {})
-            blogpost_date = version.get("when", "")
-            # Use the most recent date between pages and blog posts
-            if blogpost_date and (not latest_date or blogpost_date > latest_date):
-                latest_date = blogpost_date
-    except requests.exceptions.RequestException:
-        pass
-    
-    return latest_date
+    return ""
 
 
 def generate_output_filename(list_type: str, site: str) -> str:
