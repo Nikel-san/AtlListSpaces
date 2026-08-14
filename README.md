@@ -27,7 +27,7 @@ This tool supports:
 
 ## Environment Variables
 
-- **`ATLASSIAN_SITE`** — Atlassian Cloud site URL or hostname (e.g., `iderawebdev` or `https://iderawebdev.atlassian.net`)
+- **`ATLASSIAN_SITE`** — Atlassian Cloud site URL or hostname (e.g., `your-site` or `https://your-site.atlassian.net`)
 - **`JIRA_EMAIL`** — Atlassian user email for API authentication
 - **`JIRA_PAT`** — Atlassian API token (personal access token)
 
@@ -52,12 +52,12 @@ If CLI arguments are not provided, the script uses environment variables. If nei
 
 Using CLI arguments:
 ```bash
-python AtlListSpaces.py --type jira --site iderawebdev --email user@example.com --token your_api_token
+python AtlListSpaces.py --type jira --site your-site --email user@example.com --token your_api_token
 ```
 
 Using environment variables:
 ```bash
-export ATLASSIAN_SITE=iderawebdev
+export ATLASSIAN_SITE=your-site
 export JIRA_EMAIL=user@example.com
 export JIRA_PAT=your_api_token
 python AtlListSpaces.py --type jira
@@ -67,12 +67,12 @@ python AtlListSpaces.py --type jira
 
 Using CLI arguments:
 ```bash
-python AtlListSpaces.py --type confluence --site iderawebdev --email user@example.com --token your_api_token --out spaces.csv
+python AtlListSpaces.py --type confluence --site your-site --email user@example.com --token your_api_token --out spaces.csv
 ```
 
 Using environment variables:
 ```bash
-export ATLASSIAN_SITE=iderawebdev
+export ATLASSIAN_SITE=your-site
 export JIRA_EMAIL=user@example.com
 export JIRA_PAT=your_api_token
 python AtlListSpaces.py --type confluence --out spaces.csv
@@ -85,7 +85,7 @@ If `--out` / `-f` is not specified, the script auto-generates a filename with th
 list_spaces_<type>_<site>_<UTC timestamp>.csv
 ```
 
-Example: `list_spaces_jira_iderawebdev_20260814_154230.csv`
+Example: `list_spaces_jira_your-site_20260814_154230.csv`
 
 ## CSV Output Format
 
@@ -135,7 +135,7 @@ Console output includes colored messages:
 To run the script in development mode with Python path debugging:
 
 ```bash
-python -u AtlListSpaces.py --type jira --site iderawebdev
+python -u AtlListSpaces.py --type jira --site your-site
 ```
 
 ## License

@@ -45,8 +45,8 @@ def validate_environment() -> tuple[str, str, str, str]:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  %(prog)s --type jira --site iderawebdev
-  %(prog)s -t confluence -s iderawebdev -e user@example.com -p token123 -f output.csv
+    %(prog)s --type jira --site your-site
+    %(prog)s -t confluence -s your-site -e user@example.com -p token123 -f output.csv
   
 Environment variables (used as fallbacks):
   ATLASSIAN_SITE - Atlassian Cloud site URL or hostname
