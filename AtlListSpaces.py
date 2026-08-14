@@ -117,6 +117,34 @@ def get_site_hostname(site_url: str) -> str:
     return site_url.replace("https://", "").replace("http://", "").replace(".atlassian.net", "")
 
 
+def get_jira_project_last_issue_update(base_url: str, project_key: str, auth: HTTPBasicAuth) -> str:
+    """
+    Get the last issue update date for a Jira project.
+    
+    Args:
+        base_url: Jira API base URL
+        project_key: Project key
+        auth: HTTP Basic Auth object
+    
+    Returns:
+        Last update date string (ISO format) or empty string
+    """
+    try:
+        # Query latest issue in project, ordered by updated date descending
+        jql = f"project = {project_key} ORDER BY updated DESC"
+        url = f"{base_url}/search?jql={jql}&maxResults=1&fields=updated"
+        response = requests.get(url, auth=auth, timeout=10)
+        response.raise_for_status()
+        data = response.json()
+        
+        issues = data.get("issues", [])
+        if issues:
+            return issues[0].get("fields", {}).get("updated", "")
+        return ""
+    except requests.exceptions.RequestException:
+        return ""
+
+
 def fetch_jira_projects(site_url: str, email: str, token: str) -> List[Dict[str, Any]]:
     """
     Fetch all Jira projects from the site.
@@ -150,11 +178,14 @@ def fetch_jira_projects(site_url: str, email: str, token: str) -> List[Dict[str,
                 break
             
             for project in values:
+                # Fetch the actual last issue update date for this project
+                last_update = get_jira_project_last_issue_update(base_url, project.get("key", ""), auth)
+                
                 projects.append({
                     "name": project.get("name", ""),
                     "key": project.get("key", ""),
                     "lead": project.get("lead", {}).get("displayName", "Unknown"),
-                    "updated": project.get("updated", "")
+                    "updated": last_update
                 })
             
             # Check if there are more results
@@ -169,6 +200,52 @@ def fetch_jira_projects(site_url: str, email: str, token: str) -> List[Dict[str,
     
     print(colored(f"✓ Found {len(projects)} Jira projects", Color.GREEN))
     return projects
+
+
+def get_space_owner(base_url: str, space_key: str, auth: HTTPBasicAuth) -> str:
+    """
+    Resolve the owner/creator of a Confluence space.
+    
+    Attempts v2 API first (authorId), falls back to fetching space homepage creator.
+    
+    Args:
+        base_url: Confluence API base URL (v1)
+        space_key: Space key
+        auth: HTTP Basic Auth object
+    
+    Returns:
+        Display name of space owner or "Unknown"
+    """
+    try:
+        # Try v2 API first for space details with authorId
+        v2_base = base_url.replace("/rest/api", "/api/v2")
+        url = f"{v2_base}/spaces/{space_key}"
+        response = requests.get(url, auth=auth, timeout=10)
+        if response.status_code == 200:
+            data = response.json()
+            if "authorId" in data:
+                # Fetch user details from authorId
+                user_url = f"{base_url}/../3/user?accountId={data['authorId']}"
+                user_response = requests.get(user_url, auth=auth, timeout=10)
+                if user_response.status_code == 200:
+                    return user_response.json().get("displayName", "Unknown")
+    except requests.exceptions.RequestException:
+        pass
+    
+    # Fallback: fetch space homepage and get its creator
+    try:
+        url = f"{base_url}/content?spaceKey={space_key}&type=page&limit=1&expand=history.createdBy"
+        response = requests.get(url, auth=auth, timeout=10)
+        if response.status_code == 200:
+            data = response.json()
+            results = data.get("results", [])
+            if results and "history" in results[0]:
+                created_by = results[0]["history"].get("createdBy", {})
+                return created_by.get("displayName", "Unknown")
+    except requests.exceptions.RequestException:
+        pass
+    
+    return "Unknown"
 
 
 def fetch_confluence_spaces(site_url: str, email: str, token: str) -> List[Dict[str, Any]]:
@@ -204,10 +281,8 @@ def fetch_confluence_spaces(site_url: str, email: str, token: str) -> List[Dict[
                 break
             
             for space in results:
-                # Get space owner
-                owner = "Unknown"
-                if "metadata" in space and "owner" in space.get("metadata", {}):
-                    owner = space["metadata"]["owner"].get("displayName", "Unknown")
+                # Resolve space owner using improved method
+                owner = get_space_owner(base_url, space.get("key", ""), auth)
                 
                 # Fetch latest activity for this space
                 last_update = get_space_last_update(base_url, space.get("key", ""), auth)
@@ -234,7 +309,7 @@ def fetch_confluence_spaces(site_url: str, email: str, token: str) -> List[Dict[
 
 def get_space_last_update(base_url: str, space_key: str, auth: HTTPBasicAuth) -> str:
     """
-    Get the last update date for a Confluence space by fetching latest content.
+    Get the last update date for a Confluence space by fetching latest content (pages and blog posts).
     
     Args:
         base_url: Confluence API base URL
@@ -244,8 +319,11 @@ def get_space_last_update(base_url: str, space_key: str, auth: HTTPBasicAuth) ->
     Returns:
         Last update date string (ISO format) or empty string
     """
+    latest_date = ""
+    
     try:
-        url = f"{base_url}/content?spaceKey={space_key}&limit=1&expand=version&type=page"
+        # Query pages with sorting by date descending
+        url = f"{base_url}/content?spaceKey={space_key}&limit=1&expand=version&type=page&orderby=modified%20desc"
         response = requests.get(url, auth=auth, timeout=10)
         response.raise_for_status()
         data = response.json()
@@ -253,10 +331,28 @@ def get_space_last_update(base_url: str, space_key: str, auth: HTTPBasicAuth) ->
         results = data.get("results", [])
         if results:
             version = results[0].get("version", {})
-            return version.get("when", "")
-        return ""
+            latest_date = version.get("when", "")
     except requests.exceptions.RequestException:
-        return ""
+        pass
+    
+    try:
+        # Also query blog posts with sorting by date descending
+        url = f"{base_url}/content?spaceKey={space_key}&limit=1&expand=version&type=blogpost&orderby=modified%20desc"
+        response = requests.get(url, auth=auth, timeout=10)
+        response.raise_for_status()
+        data = response.json()
+        
+        results = data.get("results", [])
+        if results:
+            version = results[0].get("version", {})
+            blogpost_date = version.get("when", "")
+            # Use the most recent date between pages and blog posts
+            if blogpost_date and (not latest_date or blogpost_date > latest_date):
+                latest_date = blogpost_date
+    except requests.exceptions.RequestException:
+        pass
+    
+    return latest_date
 
 
 def generate_output_filename(list_type: str, site: str) -> str:
