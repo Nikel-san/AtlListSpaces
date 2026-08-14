@@ -1,5 +1,5 @@
 # General Procedure for Copilot
-**Source:** https://your-site.atlassian.net/wiki/spaces/CT/pages/3742892034/General+Procedure+for+Copilot
+
 
 **Note:** This is a local copy with enhanced credit-efficiency rules. See the original Confluence page for the source version.
 
