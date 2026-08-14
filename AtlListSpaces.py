@@ -132,8 +132,12 @@ def get_jira_project_last_issue_update(base_url: str, project_key: str, auth: HT
     try:
         # Query latest issue in project, ordered by updated date descending
         jql = f"project = {project_key} ORDER BY updated DESC"
-        url = f"{base_url}/search?jql={jql}&maxResults=1&fields=updated"
-        response = requests.get(url, auth=auth, timeout=10)
+        response = requests.get(
+            f"{base_url}/search",
+            params={"jql": jql, "maxResults": 1, "fields": "updated"},
+            auth=auth,
+            timeout=10,
+        )
         response.raise_for_status()
         data = response.json()
         
@@ -167,7 +171,7 @@ def fetch_jira_projects(site_url: str, email: str, token: str) -> List[Dict[str,
     print(colored(f"Fetching Jira projects from {site_url}...", Color.CYAN))
     
     while True:
-        url = f"{base_url}/project/search?startAt={start_at}&maxResults={max_results}"
+        url = f"{base_url}/project/search?startAt={start_at}&maxResults={max_results}&expand=lead"
         try:
             response = requests.get(url, auth=auth, timeout=10)
             response.raise_for_status()
@@ -272,7 +276,7 @@ def fetch_confluence_spaces(site_url: str, email: str, token: str) -> List[Dict[
     print(colored(f"Fetching Confluence spaces from {site_url}...", Color.CYAN))
     
     while True:
-        url = f"{base_url}/space?start={start}&limit={limit}&expand=description.plain"
+        url = f"{base_url}/space?start={start}&limit={limit}&type=global&expand=description.plain"
         try:
             response = requests.get(url, auth=auth, timeout=10)
             response.raise_for_status()
