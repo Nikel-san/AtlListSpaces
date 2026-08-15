@@ -131,19 +131,27 @@ def get_jira_project_last_issue_update(base_url: str, project_key: str, auth: HT
     """
     try:
         # Query latest issue in project, ordered by updated date descending
-        jql = f"project = {project_key} ORDER BY updated DESC"
-        response = requests.get(
-            f"{base_url}/search",
-            params={"jql": jql, "maxResults": 1, "fields": "updated"},
+        jql = f'project = "{project_key}" ORDER BY updated DESC'
+        response = requests.post(
+            f"{base_url}/search/jql",
+            json={
+                "jql": jql,
+                "maxResults": 1,
+                "fields": ["updated"],
+            },
             auth=auth,
             timeout=10,
         )
+        if response.status_code == 410:
+            return ""
+
         response.raise_for_status()
         data = response.json()
         
         issues = data.get("issues", [])
         if issues:
-            return issues[0].get("fields", {}).get("updated", "")
+            updated = issues[0].get("fields", {}).get("updated", "")
+            return updated[:10] if updated else ""
         return ""
     except requests.exceptions.RequestException:
         return ""
