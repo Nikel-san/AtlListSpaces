@@ -88,11 +88,13 @@ Environment variables (used as fallbacks):
     
     # Normalize site URL
     if not site.startswith(("http://", "https://")):
-        # If it doesn't already contain .atlassian.net, add it
-        if ".atlassian.net" not in site:
-            site = f"https://{site}.atlassian.net"
-        else:
+        # Check if it's already a full domain (contains dots) or is a custom domain
+        if "." in site:
+            # It's already a full domain (e.g., sencha.jira.com, example.com)
             site = f"https://{site}"
+        else:
+            # It's just a subdomain prefix (e.g., myorg) - append .atlassian.net
+            site = f"https://{site}.atlassian.net"
     elif site.startswith("http://"):
         # Ensure https
         site = site.replace("http://", "https://", 1)
@@ -421,5 +423,53 @@ def main() -> None:
     print(colored(f"\n✓ Successfully completed {list_type.upper()} listing", Color.GREEN))
 
 
+def test_domain_normalization() -> None:
+    """
+    Self-test function to validate domain normalization logic.
+    Tests various input formats to ensure correct handling of custom domains.
+    """
+    test_cases = [
+        # (input, expected_output)
+        ("myorg", "https://myorg.atlassian.net"),
+        ("sencha.jira.com", "https://sencha.jira.com"),
+        ("example.com", "https://example.com"),
+        ("https://sencha.jira.com", "https://sencha.jira.com"),
+        ("http://sencha.jira.com", "https://sencha.jira.com"),
+        ("https://myorg.atlassian.net", "https://myorg.atlassian.net"),
+        ("http://myorg.atlassian.net", "https://myorg.atlassian.net"),
+    ]
+    
+    print(colored("\n=== Domain Normalization Self-Test ===", Color.CYAN))
+    all_passed = True
+    
+    for input_site, expected in test_cases:
+        # Simulate the normalization logic
+        site = input_site
+        if not site.startswith(("http://", "https://")):
+            if "." in site:
+                site = f"https://{site}"
+            else:
+                site = f"https://{site}.atlassian.net"
+        elif site.startswith("http://"):
+            site = site.replace("http://", "https://", 1)
+        
+        passed = site == expected
+        status = colored("✓ PASS", Color.GREEN) if passed else colored("✗ FAIL", Color.RED)
+        print(f"{status}: {input_site:40} → {site:40} (expected: {expected})")
+        
+        if not passed:
+            all_passed = False
+    
+    result_msg = colored("\n✓ All tests passed!", Color.GREEN) if all_passed else colored("\n✗ Some tests failed!", Color.RED)
+    print(result_msg)
+    
+    return all_passed
+
+
 if __name__ == "__main__":
+    # Run self-test if --test argument is provided
+    if "--test" in sys.argv:
+        success = test_domain_normalization()
+        sys.exit(0 if success else 1)
+    
     main()

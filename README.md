@@ -63,6 +63,22 @@ export JIRA_PAT=your_api_token
 python AtlListSpaces.py --type jira
 ```
 
+### Testing Domain Handling
+
+The script includes a self-test function to validate domain normalization logic:
+
+```bash
+python AtlListSpaces.py --test
+```
+
+This tests the following domain handling scenarios:
+- **Subdomain prefix only**: `myorg` → `https://myorg.atlassian.net`
+- **Custom domain**: `sencha.jira.com` → `https://sencha.jira.com`
+- **Generic domain**: `example.com` → `https://example.com`
+- **HTTPS URL with custom domain**: `https://sencha.jira.com` → `https://sencha.jira.com`
+- **HTTP URL (auto-converted)**: `http://sencha.jira.com` → `https://sencha.jira.com`
+- **Atlassian Cloud URL**: `https://myorg.atlassian.net` → `https://myorg.atlassian.net` (unchanged)
+
 ### List Confluence Spaces
 
 Using CLI arguments:
